@@ -11,6 +11,18 @@
   ],
   "scripts": [
     {
+      "id": "fleet-wireguard-interface-rename-wg50",
+      "title": "omni::fleet-wireguard-interface-rename-wg50",
+      "version": "1.0.0",
+      "path": "fleet-wireguard-interface-rename-wg50.sh",
+      "interpreter": "/bin/bash",
+      "username": "root",
+      "time_limit": 300,
+      "access_group": "global",
+      "risk": "reconcile",
+      "description": "Renomeia interface e servico WireGuard de wg100 para wg50 em toda a frota."
+    },
+    {
       "id": "fleet-wireguard-10-50-50-readdress",
       "title": "omni::fleet-wireguard-10-50-50-readdress",
       "version": "1.0.0",
