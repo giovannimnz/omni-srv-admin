@@ -11,6 +11,18 @@
   ],
   "scripts": [
     {
+      "id": "fleet-wireguard-10-50-50-readdress",
+      "title": "omni::fleet-wireguard-10-50-50-readdress",
+      "version": "1.0.0",
+      "path": "fleet-wireguard-10-50-50-readdress.sh",
+      "interpreter": "/bin/bash",
+      "username": "root",
+      "time_limit": 300,
+      "access_group": "global",
+      "risk": "reconcile",
+      "description": "Migracao canonica da malha WireGuard para a faixa 10.50.50.0/24 e sincronizacao de hosts."
+    },
+    {
       "id": "fleet-runtimes-upgrade",
       "title": "omni::fleet-runtimes-upgrade",
       "version": "1.0.0",
