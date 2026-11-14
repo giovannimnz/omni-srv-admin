@@ -34,6 +34,7 @@ from omni.landscape import landscape as landscape_group
 from omni.agent_content import agent_content
 from omni.routine import routine
 from omni.gdrive import gdrive as gdrive_group
+from omni.horistic import horistic as horistic_group
 
 
 @click.group()
@@ -55,6 +56,7 @@ cli.add_command(landscape_group)
 cli.add_command(agent_content)
 cli.add_command(routine)
 cli.add_command(gdrive_group)
+cli.add_command(horistic_group)
 
 # OCI snapshot/restore workflow (Phase 15 — M005 OCI Snapshots / M007 follow-up).
 # Exposed as a sub-group of `srv` so the canonical entrypoint is `omni srv oci ...`.
@@ -63,6 +65,9 @@ srv.add_command(oci_group, "oci")
 # OMNI observability stack (Phase 17 — M005 Observability + RWX).
 # Sub-group of `srv` so the canonical entrypoint is `omni srv observability ...`.
 srv.add_command(observability_group, "observability")
+
+# Horistic management & observability (sub-group of srv).
+srv.add_command(horistic_group, "horistic")
 
 
 # ═══════════════════════════════════════════════════════════════
