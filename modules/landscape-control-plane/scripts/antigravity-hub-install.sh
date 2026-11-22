@@ -1,12 +1,35 @@
 #!/bin/bash
 # omni::antigravity-hub-install — Instala/atualiza o Antigravity Hub (tar.gz) nos hosts da frota
 # Risk: medium (instala binarios como root, cria symlink no PATH)
-# Version: 1.0.0
+# Version: 1.1.0
 # Nota: roda como root via Landscape
 set -euo pipefail
 
 # ─── Configurações ────────────────────────────────────────────────────────────
-VERSION="2.19.1-6046815158665216"
+LATEST_API_URL="https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/releases"
+DEFAULT_FALLBACK_VERSION="2.34.0-5887025308631040"
+
+if [ -n "${TARGET_VERSION:-}" ]; then
+  VERSION="${TARGET_VERSION}"
+  echo "INFO: Versao definida explicitamente via TARGET_VERSION: ${VERSION}"
+else
+  # Tenta resolver a versao mais recente dinamicamente via API do auto-updater
+  RESOLVED_VER=""
+  if command -v jq >/dev/null 2>&1; then
+    RESOLVED_VER="$(curl -fsSL --max-time 5 "${LATEST_API_URL}" 2>/dev/null | jq -r '.[0] | "\(.version)-\(.execution_id)"' 2>/dev/null || true)"
+  elif command -v python3 >/dev/null 2>&1; then
+    RESOLVED_VER="$(curl -fsSL --max-time 5 "${LATEST_API_URL}" 2>/dev/null | python3 -c 'import json, sys; d=json.load(sys.stdin); print(f"{d[0][\"version\"]}-{d[0][\"execution_id\"]}")' 2>/dev/null || true)"
+  fi
+
+  if [ -n "${RESOLVED_VER}" ] && [ "${RESOLVED_VER}" != "null-null" ]; then
+    VERSION="${RESOLVED_VER}"
+    echo "INFO: Versao mais recente detectada automaticamente via API: ${VERSION}"
+  else
+    VERSION="${DEFAULT_FALLBACK_VERSION}"
+    echo "AVISO: Falha ao consultar API. Usando versao fallback homologada: ${VERSION}"
+  fi
+fi
+
 ARCH="$(uname -m)"
 TARBALL_URL_ARM64="https://storage.googleapis.com/antigravity-public/antigravity-hub/${VERSION}/linux-arm/Antigravity.tar.gz"
 TARBALL_URL_X64="https://storage.googleapis.com/antigravity-public/antigravity-hub/${VERSION}/linux-x64/Antigravity.tar.gz"
