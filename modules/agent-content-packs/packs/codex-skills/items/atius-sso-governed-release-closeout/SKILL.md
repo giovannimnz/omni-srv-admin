@@ -1,7 +1,12 @@
 ---
 name: "atius-sso-governed-release-closeout"
-description: "Use when promoting or closing out the governed Atius SSO lifecycle release for ATS, including candidate, external approval, apply/rollback/reapply, browser evidence, and Phase 11 handoff artifacts."
+description: "[DEPRECATED — substituída por atius-keycloak-ops / atius-sso] Use when promoting or closing out the governed Atius SSO lifecycle release for ATS, including candidate, external approval, apply/rollback/reapply, browser evidence, and Phase 11 handoff artifacts."
 ---
+
+> **DEPRECATED — substituída por `atius-keycloak-ops` e `atius-sso`**  
+> Esta skill contém diretrizes legadas/sobrepostas da fase pré-migração para o Keycloak `26.6.3` em K3s (`aln-srv`, `https://auth.atius.io`).  
+> Use exclusivamente **`atius-keycloak-ops`** (administração Keycloak, MCP `atius-keycloak`, `atius-kcadm`, OIDC/SAML, rollout K3s) e **`atius-sso`** (Modelo PM2 same-host, Edge Gateway `:8210`, BFF+JWKS, identidade `giovanni@atius.io`, E2E `browser-use`).  
+> Preservada temporariamente para auditoria; candidata a arquivamento/remoção pelo ORCH.
 
 # Atius SSO Governed Release Closeout
 

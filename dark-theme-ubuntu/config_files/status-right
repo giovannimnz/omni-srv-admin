@@ -5,7 +5,7 @@ Global {
   align=right
   margin=0
   widthtype=pixel
-  width=300
+  width=360
   height=38
   transparent=0
   tintcolor=#101214
@@ -22,7 +22,7 @@ Global {
 Plugin {
   type=space
   Config {
-    Size=6
+    Size=10
   }
 }
 Plugin {

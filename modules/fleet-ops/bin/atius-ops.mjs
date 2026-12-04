@@ -74,7 +74,7 @@ async function main() {
     }
 
     case 'sso': {
-      const target = process.argv[3] || 'https://auth.atius.com.br/realms/atius';
+      const target = process.argv[3] || 'https://auth.atius.io/realms/atius';
       const res = await probeSsoEndpoint(target);
       if (args.json) {
         console.log(JSON.stringify(res, null, 2));
@@ -90,7 +90,7 @@ async function main() {
     case 'doctor': {
       console.log('\n=== ATIUS OPS: FLEET DOCTOR ===');
       const pm2Status = await getFleetStatus().catch(err => ({ error: err.message }));
-      const ssoStatus = await probeSsoEndpoint('https://auth.atius.com.br/realms/atius');
+      const ssoStatus = await probeSsoEndpoint('https://auth.atius.io/realms/atius');
 
       console.log(`1. PM2 Fleet Status: ${pm2Status.error ? 'DEGRADED (' + pm2Status.error + ')' : `${pm2Status.online}/${pm2Status.totalProcesses} processes online`}`);
       console.log(`2. SSO Central Auth: ${ssoStatus.healthy ? 'HEALTHY (' + ssoStatus.latencyMs + 'ms)' : 'DEGRADED'}`);

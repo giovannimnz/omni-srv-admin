@@ -116,8 +116,18 @@ class BackupScheduleService:
                 "dumps": [],
             }
 
-            if host_backup_dir.is_dir():
-                date_dirs = [d for d in host_backup_dir.iterdir() if d.is_dir() and re.match(r"^\d{4}-\d{2}-\d{2}$", d.name)]
+            try:
+                is_backup_dir = host_backup_dir.is_dir()
+            except OSError:
+                host_data["status"] = "MOUNT_ERROR"
+                is_backup_dir = False
+
+            if is_backup_dir:
+                try:
+                    date_dirs = [d for d in host_backup_dir.iterdir() if d.is_dir() and re.match(r"^\d{4}-\d{2}-\d{2}$", d.name)]
+                except OSError:
+                    host_data["status"] = "MOUNT_ERROR"
+                    date_dirs = []
                 date_dirs.sort(key=lambda d: d.name, reverse=True)
                 host_data["snapshots_count"] = len(date_dirs)
 

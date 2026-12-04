@@ -445,7 +445,7 @@ def test_email_aliases_and_partner_role_for_socios(client: TestClient) -> None:
     # 1. Giovanni Muniz (Admin Soberano) - all 5 aliases must login with same password
     giovanni_aliases = [
         "giovanni@atius.io",
-        "giovanni.muniz@atius.io",
+        "giovanni@atius.io",
         "admin.atius@gmail.com",
         "giovannimunizds@gmail.com",
         "holding.atius@gmail.com",

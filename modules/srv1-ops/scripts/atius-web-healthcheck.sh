@@ -21,10 +21,13 @@ fi
 
 log "WARN — porta $PORT nao responde — restarting $PM2_APP"
 
-if command -v pm2 >/dev/null 2>&1; then
-    pm2 restart "$PM2_APP" >> "$LOG" 2>&1
-elif [[ -x /home/ubuntu/.nvm/versions/node/v24.13.1/bin/pm2 ]]; then
-    /home/ubuntu/.nvm/versions/node/v24.13.1/bin/pm2 restart "$PM2_APP" >> "$LOG" 2>&1
+export PM2_HOME="/home/ubuntu/.pm2"
+PM2_BIN="/home/ubuntu/.local/bin/pm2"
+
+if [[ -x "$PM2_BIN" ]]; then
+    timeout 30 "$PM2_BIN" restart "$PM2_APP" >> "$LOG" 2>&1
+elif command -v pm2 >/dev/null 2>&1; then
+    timeout 30 pm2 restart "$PM2_APP" >> "$LOG" 2>&1
 else
     log "FAIL — pm2 nao encontrado"
     exit 1

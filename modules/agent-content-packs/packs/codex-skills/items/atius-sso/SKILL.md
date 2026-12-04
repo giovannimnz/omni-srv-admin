@@ -1,6 +1,6 @@
 ---
 name: atius-sso
-description: Diretriz canônica absoluta e manual de engenharia do Atius SSO, estabelecendo o Padrão PM2 (Same-Host App-Local Login Shell) em https://<app>.<dominio>/login como modelo universal obrigatório para 100% dos serviços web da frota ATIUS.
+description: Diretriz canônica absoluta e manual de engenharia do Atius SSO e Keycloak 26.6.3 (https://auth.atius.io em K3s no aln-srv), estabelecendo o Padrão PM2 (Same-Host App-Local Login Shell), padrões OIDC/SAML/Edge Gateway+BFF+JWKS, identidade única giovanni@atius.io e validação E2E via browser-use.
 ---
 
 <antigravity_adapter>
@@ -19,65 +19,70 @@ description: Diretriz canônica absoluta e manual de engenharia do Atius SSO, es
 Paths on this host are Linux paths (`/home/ubuntu/...`).
 </antigravity_adapter>
 
-# Atius SSO — Diretriz Canônica Absoluta: O Modelo PM2 (Same-Host App-Local Login Shell)
+# Atius SSO — Diretriz Canônica Absoluta: Modelo PM2 + Keycloak `26.6.3` (`https://auth.atius.io`)
 
 > **Status Normativo**: **ABSOLUTO, CANÔNICO & MANDATÓRIO**  
 > **Autoridade**: Equipe de Arquitetura & Governança da Frota ATIUS  
-> **Referência Visual e Operacional Padrão-Ouro**: `https://pm2.atius.io/login` e `https://pm2.atius.com.br/login`
+> **Referência Visual e Operacional Padrão-Ouro**: `https://pm2.atius.io/login` e `https://pm2.atius.com.br/login`  
+> **Provedor de Identidade Canônico**: `https://auth.atius.io` (`Keycloak 26.6.3` em K3s no `aln-srv`, `namespace: identity`, NodePort `10.31.1.17:30180`; `auth.atius.com.br` redireciona `301` para `auth.atius.io`; `keycloak.service` bare-metal no `atius-srv-1` desativado como cold rollback).
 
-Esta skill estabelece a diretriz arquitetural definitiva para autenticação, telas de login e ciclo de vida do **Atius SSO**.  
-O modelo de redirecionamento para telas centrais externas (`https://sso.atius.com.br/login?return_to=...`, `https://sso.atius.io/login` ou `https://auth.atius.com.br/realms/...`) está **terminantemente depreciado e proibido** para os fluxos interativos de aplicação da frota.
+Esta skill estabelece a diretriz arquitetural definitiva para autenticação, telas de login e ciclo de vida do **Atius SSO** na frota ATIUS. Para operação detalhada de realms, clientes, temas e rollout do Keycloak, combine com a skill **`atius-keycloak-ops`**.
 
-O padrão universal mandatório é o **Modelo PM2 (Same-Host App-Local Login Shell)**.
+O modelo legado de redirecionamento para telas centrais externas (`https://sso.atius.com.br/login?return_to=...`, `https://sso.atius.io/login` ou `https://auth.atius.com.br/realms/...`) está **terminantemente depreciado e proibido** para os fluxos interativos de aplicação da frota.
 
 ---
 
-## 1. Princípio Fundamental: O Modelo PM2
+## 0. Identidade, Runtime Keycloak & Padrões de Integração Pós-Migração
 
-Quando qualquer usuário não autenticado tenta acessar qualquer aplicação ou console da frota (ex: `https://<app>.atius.io` ou `https://<app>.atius.com.br`), o sistema deve:
+- **Keycloak `26.6.3` (K3s no `aln-srv`):** `namespace: identity`, NodePort `10.31.1.17:30180`, `postgres:17-alpine`, cota `500m CPU`/pod, `TZ=America/Sao_Paulo`. Tema `atius` completo (`login/`, `account/`, `admin/`, `email/`), URL limpa + Apache F5 reload guard em `/etc/apache2/sites-available/auth.atius.io.conf`.
+- **Identidade Canônica Única:** **`username: giovanni`** + **`email: giovanni@atius.io`** em todos os realms (`master`, `atius` e futuros), com `loginWithEmailAllowed=true`, `duplicateEmailsAllowed=false` e `editUsernameAllowed=false`. O e-mail legado `giovanni.muniz@atius.io` foi **aposentado**.
+- **Ferramentas Oficiais de Operação (Zero Segredos em Disco):**
+  - Plugin/MCP **`atius-keycloak`** (`@keycloak/keycloak-admin-client`, 8 tools via Vault em runtime).
+  - CLI **`/home/ubuntu/.local/bin/atius-kcadm`** (Vault runtime `kv/atius/browser-login/access-keys`).
+- **3 Padrões Oficiais de Integração:**
+  1. **OIDC Nativo:** `clientId` em slug `kebab-case` (ex.: `gitlab`, `router-ai-atius`/New-API, `keycloak-admin-readonly`), PKCE `S256` em clientes públicos, `Web Origins` explícitos (proibido `*` ou `+`).
+  2. **SAML 2.0:** `clientId` = URI exato do SP Entity ID (ex.: `https://docs.atius.io/sso/metadata` -> Atius DocSpace).
+  3. **Atius Admin Edge Gateway (`127.0.0.1:8210`) + BFF / JWKS Remoto:** validação JWKS (`https://auth.atius.io/realms/atius/protocol/openid-connect/certs`) com cookie `HttpOnly; Secure; SameSite=Lax`.
+- **Proibições Absolutas:** proibido **`keycloak-connect`** legado e proibido armazenar tokens em **`localStorage`** ou **`sessionStorage`**.
+- **Validação Web E2E Preferencial:** **`browser-use` (UltraFast + TypeSafe JEV)** em modo headless.
+
+---
+
+## 1. Princípio Fundamental: O Modelo PM2 (Same-Host App-Local Login Shell)
+
+Quando qualquer usuário não autenticado tenta acessar qualquer aplicação ou console da frota (`https://<app>.atius.io` ou `https://<app>.atius.com.br`), o sistema deve:
 
 1. **Permanecer no Host da Própria Aplicação (Zero Domain Switching):**
-   - A barra de endereços do navegador deve exibir estritamente:
+   - Para serviços **Atius SSO nativo / Edge Gateway `:8210`**, a barra de endereços exibe estritamente:
      ```
      https://<app>.atius.io/login        (para nós .io)
      https://<app>.atius.com.br/login    (para nós .com.br)
      ```
-   - É **proibido** redirecionar o navegador para `https://sso.atius.com.br/login`, `https://sso.atius.io/login` ou URLs OIDC externas durante o fluxo normal de login.
+   - Para serviços **Keycloak Same-Host** (ex.: `gitlab.atius.io`, `gitlab.atius.com.br` e demais fachadas OIDC Keycloak), a barra de endereços permanece no próprio host em `/sso` (com `/login` redirecionando `302 -> /sso` para compatibilidade) mantendo **aparência visual 1:1** com o shell PM2.
+   - É **proibido** redirecionar o navegador para `https://sso.atius.com.br/login`, `https://sso.atius.io/login` ou `https://auth.atius.com.br/realms/...` durante o fluxo normal de login.
 2. **Zero Query Leak (URLs Limpas):**
-   - É **proibido** expor parâmetros de redirecionamento ou credenciais na URL visível (sem `?return_to=...`, sem `?client_id=...`, sem `?redirect_uri=...`).
-   - O destino pretendido é mantido exclusivamente via cookie transitório host-only (`atius_sso_login_return_to`) ou sessão interna do gateway.
+   - Proibido expor `?return_to=...`, `?client_id=...`, `?redirect_uri=...` na URL visível.
+   - O destino pretendido é mantido via cookie transitório host-only (`atius_sso_login_return_to`) ou sessão interna do gateway.
 3. **Shell Canônico Idêntico e Unificado:**
-   - A tela servida em `https://<app>.<dominio>/login` é renderizada localmente (via Edge Gateway, Apache Rewrite, Next.js Middleware ou Facade) utilizando rigorosamente o shell HTML/CSS padronizado do PM2 (`renderCanonicalLoginShell`).
-   - O campo **DESTINO SEGURO** exibe com ícone de escudo (`shield`) exatamente o hostname puro da aplicação acessada (ex: `pm2.atius.io`, `gitlab.atius.io`, `painel.atius.com.br`, `grafana.atius.io`).
-   - Não há barras azuis (como a do PatternFly do Keycloak), nem elementos visuais destoantes.
+   - Renderizado localmente via Edge Gateway (`:8210`), Apache Rewrite, Next.js Middleware ou Facade usando `renderCanonicalLoginShell`.
+   - O campo **DESTINO SEGURO** exibe com ícone de escudo (`shield`) laranja exatamente o hostname puro da aplicação acessada.
+   - Zero barras azuis PatternFly, zero elementos destoantes.
 
 ---
 
 ## 2. Contrato Visual e Estrutural do Shell de Login (Padrão PM2)
 
-A geometria e estilização do shell de login seguem com fidelidade absoluta a implementação do Edge Gateway (`atius-admin-edge-gateway.js`):
+A geometria e estilização do shell de login seguem a implementação do Edge Gateway (`/home/ubuntu/GitHub/omni-srv-admin/modules/atius-admin-edge-sso/scripts/atius-admin-edge-gateway.js`, funções `renderCanonicalLoginShell` e `CANONICAL_LOGIN_CSS`):
 
-### 2.1 Especificações Métricas & Geometria
-- **Card Central**: Largura máxima `448px` (`width: min(448px, 100%)`). Cantos arredondados com `border-radius: 12px`.
-- **Fundo do Card**: `#171b22` / `rgba(17,24,39,.35)` com borda sutil `border: 1px solid rgba(55,65,81,.3)`.
+- **Card Central**: `width: min(448px, 100%)`, `border-radius: 12px`, fundo `#171b22` / `rgba(17,24,39,.35)`, borda `1px solid rgba(55,65,81,.3)`.
 - **Fundo da Página**: `#18191b` com gradiente suave (`linear-gradient(135deg, #1a1a1a 0%, #1f1f1f 50%, #1a1a1a 100%)`).
-- **Logotipo Oficial**: Atius Mark SVG oficial (triângulo gradiente ouro/verde ou estilizado canônico) com 44px de largura e subtítulo discreto `Atius SSO` em 11px (`color: #9ca3af`).
-- **Box "DESTINO SEGURO"**:
-  - Background: `rgba(31,41,55,.4)` / `#1b222c`, borda `1px solid rgba(55,65,81,.4)`.
-  - Label superior: `DESTINO SEGURO` em caixa alta, tamanho `11px`, peso normal, cor `#9ca3af`.
-  - Linha de destino: Ícone de escudo SVG com check na cor laranja Atius (`#f97316` / `#ff7112`), seguido do hostname puro (ex: `pm2.atius.io` ou `gitlab.atius.io`) em `14px`, cor `#e5e7eb`.
-- **Campos de Formulário (Inputs 44px)**:
-  - Input "Email ou username": Ícone 👤 à esquerda (`icon-left`), altura 44px, placeholder `"Digite seu email ou username"`, fundo `#1f2937` / `#1a1d24`, borda `#4b5563`, texto `#ffffff`.
-  - Input "Senha": Ícone 🔒 à esquerda, altura 44px, placeholder `"Digite sua senha"`, botão de olho 👁 à direita (`icon-right`) com funcionalidade nativa de toggle de visualização da senha (type="password" <-> type="text").
-  - Foco: Contorno em laranja Atius (`border-color: #f97316; box-shadow: 0 0 0 1px rgba(249,115,22,.2)`).
-- **Botão de Ação Primário**:
-  - Altura 44px, cantos arredondados 10px, fundo laranja institucional Atius (`#f97316` / `#ff7112`), texto branco `#ffffff` em negrito (`font-weight: 500`/`600`), largura 100% (`width: 100%`).
-  - Label: `"Entrar com Atius SSO"`.
-  - Hover: `#ea580c` / `#e0600a`.
-
-### 2.2 Template HTML/CSS de Referência Absoluta
-O template canônico em JavaScript/Node.js que gera esta interface está consolidado em:
-`/home/ubuntu/GitHub/omni-srv-admin/modules/atius-admin-edge-sso/scripts/atius-admin-edge-gateway.js` nas funções `renderCanonicalLoginShell` e `CANONICAL_LOGIN_CSS`.
+- **Logotipo Oficial**: Atius Mark SVG oficial (`44px`) + subtítulo `Atius SSO` em `11px` (`#9ca3af`).
+- **Box "DESTINO SEGURO"**: fundo `rgba(31,41,55,.4)` / `#1b222c`, borda `1px solid rgba(55,65,81,.4)`, label `DESTINO SEGURO` (`11px`, `#9ca3af`), ícone de escudo com check (`#f97316` / `#ff7112`) + hostname puro (`14px`, `#e5e7eb`).
+- **Inputs (`44px`)**:
+  - "Email ou username": ícone 👤 à esquerda, placeholder `"Digite seu email ou username"`, fundo `#1f2937` / `#1a1d24`, borda `#4b5563`, texto `#ffffff`.
+  - "Senha": ícone 🔒 à esquerda, placeholder `"Digite sua senha"`, botão 👁 à direita com toggle nativo (`password` <-> `text`).
+  - Foco: `border-color: #f97316; box-shadow: 0 0 0 1px rgba(249,115,22,.2)`.
+- **Botão Primário (`44px`, `border-radius: 10px`, `width: 100%`)**: fundo `#f97316` / `#ff7112` (hover `#ea580c` / `#e0600a`), texto branco `#ffffff`, label `"Entrar com Atius SSO"`.
 
 ---
 
@@ -87,102 +92,74 @@ O template canônico em JavaScript/Node.js que gera esta interface está consoli
 [ Usuário Navega para https://<app>.<dominio>/ ]
                        │
                        ▼
-        [ Possui cookie auth-token válido? ]
+        [ Possui cookie HttpOnly / sessão válida? ]
                ├── SIM ──► Serve a aplicação normalmente
                └── NÃO
                        │
                        ▼
         [ HTTP 302 / 307 Interno ]
-        Navegador permanece em: https://<app>.<dominio>/login
+        Navegador permanece em: https://<app>.<dominio>/login (ou /sso)
         Renderiza: Shell Canônico Atius SSO (Destino Seguro: <app>.<dominio>)
                        │
                        ▼
-        [ Usuário digita credenciais e clica "Entrar com Atius SSO" ]
+        [ Usuário digita giovanni ou giovanni@atius.io + senha ]
         POST https://<app>.<dominio>/login (Action local)
                        │
                        ▼
-        [ Gateway / Facade / Middleware local intercepta ]
-        Valida credenciais contra API Central:
-        POST http://127.0.0.1:8015/v1/token/generate (ou OIDC Backend)
+        [ Gateway :8210 / BFF / Facade local ]
+        Valida via Keycloak OIDC/JWKS (https://auth.atius.io/realms/atius)
+        ou API Central (/v1/token/generate)
                        │
          ┌─────────────┴─────────────┐
          ▼                           ▼
 [ Credenciais Inválidas ]   [ Autenticação Sucesso ]
-Renderiza /login com erro    Injeta Set-Cookie: auth-token=<jwt>
-"Não foi possível entrar.    - .atius.com.br (Domain=.atius.com.br)
- Verifique as credenciais."  - .atius.io (Domain=<hostname> ou .atius.io)
-                             HTTP 302 Redirect para https://<app>.<dominio>/
+Renderiza /login com erro    Injeta Cookie HttpOnly; Secure; SameSite=Lax
+"Não foi possível entrar.    (zero tokens em localStorage/sessionStorage)
+ Verifique as credenciais."  HTTP 302 Redirect para https://<app>.<dominio>/
 ```
 
 ---
 
-## 4. Matriz Canônica de Migração dos 29 Sistemas da Frota para o Modelo PM2
+## 4. Matriz Canônica dos Sistemas da Frota
 
-| # | Sistema / Endpoint Web | Host / Nó | Padrão Atual | Padrão Alvo Canônico (Modelo PM2) | Ação de Migração para Modelo PM2 |
-|---|---|---|:---:|:---:|---|
-| **01** | `sso.atius.com.br`<br>`sso.atius.io` | `atius-srv-1` | Central Host | **Modelo PM2 (Raiz)** | Padrão nativo do SSO central. Opera como validador de sessão (`/v1/auth/me`) e emissor de tokens (`/v1/token/generate`). |
-| **02** | `trade.atius.com.br`<br>`trade.atius.io` | `atius-srv-1` | Redireciona sso | **`https://trade.atius.com.br/login`** | Ingress Apache / Next.js middleware atende `/login` localmente renderizando o shell PM2 com Destino Seguro `trade.atius.com.br`. |
-| **03** | `painel.atius.com.br`<br>`painel.atius.io` | `atius-srv-1` | Redireciona sso | **`https://painel.atius.com.br/login`** | Migrar de HTTP 307 para sso.atius.com.br para servir o shell PM2 diretamente na rota limpa `/login` do próprio painel. |
-| **04** | `dashboard.atius.com.br`<br>`dashboard.atius.io` | `atius-srv-1` | Redireciona sso | **`https://dashboard.atius.com.br/login`** | Ingress atende `/login` local com Destino Seguro `dashboard.atius.com.br`. |
-| **05** | `backtest.atius.com.br`<br>`backtest.atius.io` | `atius-srv-1` | Redireciona sso | **`https://backtest.atius.com.br/login`** | Ingress atende `/login` local com Destino Seguro `backtest.atius.com.br`. |
-| **06** | `strategy.atius.com.br`<br>`strategy.atius.io` | `atius-srv-1` | Redireciona sso | **`https://strategy.atius.com.br/login`** | Ingress atende `/login` local com Destino Seguro `strategy.atius.com.br`. |
-| **07** | `admin.atius.com.br`<br>`admin.atius.io` | `atius-srv-1` | Redireciona sso | **`https://admin.atius.com.br/login`** | Ingress atende `/login` local com Destino Seguro `admin.atius.com.br`. |
-| **08** | `talk.atius.com.br`<br>`talk.atius.io` | `atius-srv-1` | Apache Facade | **`https://talk.atius.com.br/login`** | Apache Ingress renderiza shell PM2 com Destino Seguro `talk.atius.com.br` e valida sessão antes de repassar para Nextcloud upstream :3101. |
-| **09** | `admin.talk.atius.com.br`<br>`admin.talk.atius.io` | `atius-srv-1` | Apache Facade | **`https://admin.talk.atius.com.br/login`** | Apache Ingress renderiza shell PM2 com Destino Seguro `admin.talk.atius.com.br`. |
-| **10** | `remote.atius.com.br`<br>`remote.atius.io` | `atius-srv-1` | SSO Proxy :8095 | **`https://remote.atius.com.br/login`** | SSO Proxy :8095 renderiza shell PM2 same-host antes de abrir o túnel WebSocket/noVNC para o MetaTrader 5. |
-| **11** | `oci.atius.com.br`<br>`oci.atius.io` | `atius-srv-1` | Apache Ingress | **`https://oci.atius.com.br/login`** | Ingress renderiza shell PM2 com Destino Seguro `oci.atius.com.br` e valida antes de encaminhar para OCI Admin DRG `10.13.1.13:8080`. |
-| **12** | `auth.atius.com.br` | `atius-srv-1` | Keycloak Standalone | **Keycloak Tema PM2** | Remover barra azul PatternFly (`.pf-v5-c-login__main::before`) e alinhar ícones dos inputs com o padrão PM2. |
-| **13** | `grafana.atius.com.br`<br>`grafana.atius.io` | `atius-srv-1` / `srv-3` | Edge Gateway :8210 | **`https://grafana.atius.io/login`** | **100% no Modelo PM2**. Gateway :8210 já renderiza o shell canônico e injeta Basic Auth upstream. |
-| **14** | `portainer.atius.com.br`<br>`portainer.atius.io` | `atius-srv-1` / `srv-2` | Edge Gateway :8210 | **`https://portainer.atius.io/login`** | **100% no Modelo PM2**. Gateway :8210 renderiza shell canônico e injeta Portainer JWT upstream. |
-| **15** | `docker.atius.com.br`<br>`docker.atius.io` | `atius-srv-1` / `srv-2` | Edge Gateway :8210 | **`https://docker.atius.io/login`** | **100% no Modelo PM2**. Alias direto de Portainer. |
-| **16** | `pm2.atius.com.br`<br>`pm2.atius.io` | `atius-srv-1` | Edge Gateway :8210 | **`https://pm2.atius.io/login`** | **PADRÃO-OURO DE REFERÊNCIA (100% IMPLEMENTADO)**. Destino seguro dinâmico, sem troca de domínio, inputs estilizados e zero query leak. |
-| **17** | `paseo.atius.com.br`<br>`paseo.atius.io` | `atius-srv-1` | Edge Gateway :8210 | **`https://paseo.atius.io/login`** | **100% no Modelo PM2**. Shell canônico integrado com allowlist de emails. |
-| **18** | `ssh.atius.com.br`<br>`ssh.atius.io` | `atius-srv-1` | Casa Remote :8088 | **`https://ssh.atius.com.br/login`** | Casa Remote Auth Gateway atende `/login` com shell PM2 antes de emitir ticket efêmero para ttyd web shell. |
-| **19** | `rdp.atius.com.br` | `atius-srv-1` / `W11` | Casa Remote :8196 | **`https://rdp.atius.com.br/login`** | Casa Remote Auth Gateway atende `/login` com shell PM2 antes de abrir túnel RustGuac/RDP para o Windows 11. |
-| **20** | `vpn.atius.com.br` | `atius-srv-1` | Next.js Facade | **`https://vpn.atius.com.br/login`** | Portal VPN renderiza shell PM2 localmente e limpa cookies residuais. |
-| **21** | `adguard.atius.com.br` | `atius-srv-1` | Node Gateway | **`https://adguard.atius.com.br/login`** | Portal AdGuard renderiza shell PM2 localmente antes de repassar chamadas para AdGuard Home. |
-| **22** | `landscape.atius.com.br`<br>`landscape.atius.io` | `atius-srv-1` / `srv-3` | Standalone Exceção | **`https://landscape.atius.com.br/login`** | Ingress Apache no SRV-1 intercepta acessos anônimos e reescreve `/login` com CSS dark adaptado (autenticação local Zope preservada). |
-| **23** | `vault.atius.com.br` | `atius-srv-1` / `srv-3` | Vaultwarden Nativo | **Standalone Exceção Segura** | Mantém autenticação com Master Password e criptografia Zero-Knowledge (proibido SSO por requisito de segurança criptográfica). |
-| **24** | `cockpit.atius.com.br`<br>`cockpit.atius.io` | `atius-srv-1` | PAM Linux Nativo | **Standalone Exceção SO** | Mantém autenticação PAM do Kernel Linux para delegação sudo. |
-| **25** | `casa.atius.com.br` | `atius-srv-1` / `BE3` | Firmware Iframe | **Standalone Exceção IoT** | Wrapper HTML institucional envelopando o roteador doméstico. |
-| **26** | `plane.atius.io` | `atius-srv-1` | Plane Auth Nativa | **Alvo: Modelo PM2 via Edge Gateway** | Rota para migração: colocar Plane atrás do Edge Gateway :8210 ou Ingress com shell PM2. |
-| **27** | `router.atius.com.br` | `atius-srv-1` | Router AI Nativo | **Alvo: Modelo PM2 via Ingress** | Integrar validação Atius SSO no middleware Go ou Apache Ingress com shell PM2. |
-| **28** | `mcp.atius.com.br`<br>`mcp.atius.io` | `atius-srv-1` | Bearer Token API | **API Sem UI** | Endpoints de integração com agentes de IA (FastMCP). Autenticação estática via Vault Bearer Token. |
-| **29** | `gitlab.atius.com.br`<br>`gitlab.atius.io` | `atius-srv-4` | OIDC Keycloak | **`https://gitlab.atius.io/login` (Modelo PM2)** | **PLANO DE TRANSIÇÃO DO GITLAB**: Substituir o redirecionamento externo para o Keycloak por fachada local em `gitlab.atius.io/login` que autentica contra o Keycloak/Atius SSO nos bastidores e completa o callback OIDC de forma transparente! |
+| # | Sistema / Endpoint Web | Host / Nó | Padrão Canônico | Observações Operacionais |
+|---|---|---|---|---|
+| **01** | `auth.atius.io` (`auth.atius.com.br` -> `301`) | `aln-srv` (K3s `identity`) | **Keycloak `26.6.3` Tema `atius`** | NodePort `10.31.1.17:30180`, `postgres:17-alpine`, URL limpa + Apache F5 reload guard. `keycloak.service` SRV-1 desativado (cold rollback). |
+| **02** | `pm2.atius.io` / `pm2.atius.com.br` | `atius-srv-1` | **Edge Gateway `:8210` (Padrão-Ouro PM2)** | Referência visual e funcional 100% implementada em `/login`. |
+| **03** | `grafana.atius.io` / `grafana.atius.com.br` | `atius-srv-1` / `srv-3` | **Edge Gateway `:8210` (Modelo PM2)** | Shell canônico `/login` + injeção Basic Auth upstream. |
+| **04** | `portainer.atius.io` / `docker.atius.io` | `atius-srv-1` / `srv-2` | **Edge Gateway `:8210` (Modelo PM2)** | Shell canônico `/login` + injeção Portainer JWT upstream. |
+| **05** | `paseo.atius.io` / `paseo.atius.com.br` | `atius-srv-1` | **Edge Gateway `:8210` (Modelo PM2)** | Shell canônico `/login` com allowlist de e-mails. |
+| **06** | `agent.atius.io` / `agent.atius.com.br` | `atius-srv-1` | **Edge Gateway `:8210` (Modelo PM2)** | Proxy HTTP + WebSockets para Agent OS (`:34737`). |
+| **07** | `nextcloud.atius.io` | `aln-srv` (K3s `office`) | **Edge Gateway `:8210` (Atius SSO)** | App `atius_sso` valida `X-Atius-Proxy-Secret` + `X-Atius-User-Email` (`giovanni@atius.io`). |
+| **08** | `docs.atius.io` | `aln-srv` (K3s `office`) | **SAML 2.0 (`auth.atius.io`) + Facade `:8932`** | SP Entity ID `https://docs.atius.io/sso/metadata` (`Atius DocSpace`). |
+| **09** | `gitlab.atius.io` / `gitlab.atius.com.br` | `atius-srv-4` | **OIDC Nativo (`gitlab`) + Facade `/sso`** | Same-host `/sso` (com `/login` e `/users/sign_in` -> `302 /sso`), shell PM2 1:1. |
+| **10** | `router.atius.com.br` | `atius-srv-1` | **OIDC Nativo (`auth.atius.io`)** | New-API / Atius Router integrado via OIDC `kebab-case`. |
+| **11** | `sso` / `trade` / `painel` / `dashboard` / `backtest` / `strategy` / `admin` | `atius-srv-1` | **Atius SSO / BFF + JWKS (`Modelo PM2`)** | Same-host `/login`, cookie `HttpOnly`, logout `POST /api/sso/logout` com CSRF + Origin. |
+| **12** | `talk` / `admin.talk` / `remote` (`:8095`) / `oci` | `atius-srv-1` / `srv-3` | **Facade / Proxy Same-Host `/login`** | Validação de sessão antes de proxy HTTP/WebSocket. |
+| **13** | `ssh.atius.com.br` (`:8088`) / `rdp.atius.com.br` (`:8196`) | `atius-srv-1` / `W11` | **Casa Remote Auth Gateway (`/login`)** | Valida sessão Atius SSO e emite ticket efêmero para ttyd/RustGuac. |
+| **14** | `vpn.atius.com.br` / `adguard.atius.com.br` | `atius-srv-1` | **App-Local Facade Gateway (`/login`)** | Middleware local com fallback limpo para `/login`. |
+| **15** | `landscape` / `vault` / `cockpit` / `casa` | `srv-1..3` / `BE3` | **Standalone Exceção Governada** | Exceções justificadas (Zope, Vaultwarden Zero-Knowledge, PAM Linux, firmware roteador). |
+| **16** | `mcp.atius.com.br` / `mcp.atius.io` | `atius-srv-1` | **Bearer Token API (Vault)** | FastMCP sem UI (`ATIUS_MCP_TOKEN` via `kv/atius/atius-mcp/api`). |
 
 ---
 
-## 5. Plano Detalhado de Transição do GitLab (`gitlab.atius.io` / `gitlab.atius.com.br`)
+## 5. Checklist de Qualidade e Conformidade (E2E com `browser-use`)
 
-O caso de uso trazido pelo usuário ilustra a necessidade de eliminar a transição visual desarmônica no GitLab:
+Validar preferencialmente via **`browser-use` (UltraFast + TypeSafe JEV)** em modo **headless** antes de encerrar qualquer entrega SSO:
 
-1. **Como está hoje (Imagens 1 e 2):**
-   - Acesso a `https://gitlab.atius.io` -> redireciona para `https://gitlab.atius.io/users/sign_in`.
-   - Usuário clica em "Atius SSO" -> redireciona externamente para `https://auth.atius.com.br/realms/atius/protocol/openid-connect/auth?...`.
-   - Tela do Keycloak exibe barra azul no topo do card, inputs sem ícones e URL quilométrica.
-2. **Como deve ser no Modelo PM2 (Imagens 3 e 4):**
-   - Acesso a `https://gitlab.atius.io` sem sessão -> encaminhado para `https://gitlab.atius.io/login` (ou `/users/sign_in` estilizada).
-   - A tela renderizada é o **Shell Canônico PM2**:
-     - Sem barra azul!
-     - Logo oficial Atius SSO.
-     - **DESTINO SEGURO: `gitlab.atius.io`** com ícone de escudo laranja.
-     - Inputs dark com ícone 👤 de usuário e 🔒/👁 de senha.
-     - Botão primário laranja: `"Entrar com Atius SSO"`.
-   - O submit do form realiza a autenticação direta, obtém os tokens de claims OIDC e entrega o usuário autenticado na dashboard do GitLab em `https://gitlab.atius.io/`.
-   - A URL no navegador NUNCA exibe `auth.atius.com.br` para o operador humano.
+- [ ] **Mesmo Host na Barra de Endereços**: O navegador permanece em `https://<app>.<dominio>/login` (ou `/sso` para fachadas Keycloak).
+- [ ] **Zero Redirecionamentos Externos**: Sem `302/307` visível para `sso.atius.com.br`, `sso.atius.io` ou `auth.atius.com.br`.
+- [ ] **Zero Query Leak**: URL limpa sem `?return_to=`, `?client_id=` ou `?redirect_uri=`.
+- [ ] **Identidade Canônica**: Login funcional com `giovanni` e `giovanni@atius.io` (nunca `giovanni.muniz@atius.io`).
+- [ ] **Segurança de Tokens**: Cookie `HttpOnly; Secure; SameSite=Lax`; zero tokens em `localStorage`/`sessionStorage`; zero `keycloak-connect`.
+- [ ] **Contrato Visual PM2**: Card `448px`, sem barra azul PatternFly, box `DESTINO SEGURO` com escudo laranja, inputs com ícones + toggle de senha, botão `"Entrar com Atius SSO"`.
+- [ ] **Logout Seguro**: `POST` com CSRF e `Origin` validados retornando ao `/login` do próprio app.
 
 ---
 
-## 6. Checklist de Qualidade e Conformidade para Qualquer Integração SSO
+## 6. Arquitetura e Integração do Agent OS (`:34737`) e Slots de Agentes Hermes
 
-Toda nova implementação, ajuste ou migração deve validar os seguintes pontos antes de ser considerada concluída:
-
-- [ ] **Mesmo Host na Barra de Endereços**: O navegador nunca sai de `https://<app>.<dominio>/login`.
-- [ ] **Zero Redirecionamentos Externos**: Não há 302/307 visível para `sso.atius.com.br` ou `sso.atius.io`.
-- [ ] **Zero Query Leak**: A URL `/login` não possui parâmetros de query expostos.
-- [ ] **Destino Seguro Fiel**: Exibe estritamente o `URL.hostname` puro (ex: `pm2.atius.io`, `gitlab.atius.io`), com ícone de escudo laranja.
-- [ ] **Campos com Ícones e Toggle**: Input de usuário com ícone 👤 e input de senha com ícone 🔒 e botão 👁 funcional.
-- [ ] **Sem Barra Azul**: O card de login não possui borda ou barra azul no topo.
-- [ ] **Botão Laranja Institucional**: Botão com fundo `#f97316` / `#ff7112` e texto `"Entrar com Atius SSO"`.
-- [ ] **Dual-Domain Parity**: Comportamento idêntico em domínios `.com.br` e `.io`.
-- [ ] **Encerramento de Sessão Seguro**: Logout exclusivo via `POST` com CSRF e Origin validados.
+O **Agent OS** (`https://agent.atius.com.br` e `https://agent.atius.io`) opera como hub de orquestração de múltiplos modelos e agentes autônomos:
+- **Porta Upstream Obrigatória**: Estritamente superior a `34250` (porta canônica: **`34737`**), gerenciada via PM2 (`agent-os`).
+- **Edge Gateway Ingress (`:8210`)**: Autentica requisições anônimas em `/login` no Modelo PM2 com suporte a WebSockets (`Upgrade` / `Connection`).
+- **Perfis Hermes (`~/.hermes/profiles/`)**: `main`, `coder`, `research`, `seo` — gerenciados via `hermes profile create/use/list` e expostos em `GET /api/hermes/profiles` e `GET /api/hermes/bots`.

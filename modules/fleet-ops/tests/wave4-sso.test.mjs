@@ -17,7 +17,7 @@ test('Wave 4: SSO Sentinel probes endpoint and measures latency', async () => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ status: 'UP' }));
     } else if (req.url === '/login') {
-      res.writeHead(302, { 'Location': 'https://auth.atius.com.br/realms/atius/auth' });
+      res.writeHead(302, { 'Location': 'https://auth.atius.io/realms/atius/auth' });
       res.end();
     }
   });

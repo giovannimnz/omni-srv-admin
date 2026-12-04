@@ -358,6 +358,18 @@
       "access_group": "global",
       "risk": "read-only",
       "description": "Verifica status da CLI, servico systemd, porta dedicada e daemon local do Paseo na frota."
+    },
+    {
+      "id": "fleet-timezone-br",
+      "title": "omni::fleet-timezone-br",
+      "version": "1.0.0",
+      "path": "fleet-timezone-br.sh",
+      "interpreter": "/bin/bash",
+      "username": "root",
+      "time_limit": 120,
+      "access_group": "global",
+      "risk": "reconcile",
+      "description": "Padroniza fuso horario da frota para America/Sao_Paulo (UTC-3) e NTP sem alterar LANG/idioma."
     }
   ]
 }

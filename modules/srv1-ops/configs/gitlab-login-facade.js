@@ -127,7 +127,7 @@ async function performHandshake(destination, username, password) {
     path: keycloakAuthUrl.pathname + keycloakAuthUrl.search,
     method: 'GET',
     headers: {
-      'Host': 'auth.atius.com.br',
+      'Host': 'auth.atius.io',
       'X-Forwarded-Proto': 'https'
     },
     timeout: 10000
@@ -152,7 +152,7 @@ async function performHandshake(destination, username, password) {
     path: kcActionUrl.pathname + kcActionUrl.search,
     method: 'POST',
     headers: {
-      'Host': 'auth.atius.com.br',
+      'Host': 'auth.atius.io',
       'X-Forwarded-Proto': 'https',
       'Cookie': kcCookies,
       'Content-Type': 'application/x-www-form-urlencoded',

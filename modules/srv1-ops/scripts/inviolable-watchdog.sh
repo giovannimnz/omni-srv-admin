@@ -10,12 +10,18 @@
 set -u
 
 HOME_DIR="${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}"
-export PATH="${HOME_DIR}/.nvm/versions/node/v24.13.1/bin:${HOME_DIR}/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH="${HOME_DIR}/.local/bin:${HOME_DIR}/.nvm/versions/node/v24.13.1/bin:${HOME_DIR}/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 LOG="${HOME_DIR}/.logs/resource-governor/inviolable-watchdog.log"
 STATE_DIR="${HOME_DIR}/.local/state/omni/inviolable-watchdog"
 LOCK_FILE="${HOME_DIR}/.local/state/omni/inviolable-watchdog.lock"
-PM2_BIN="${HOME_DIR}/.nvm/versions/node/v24.13.1/bin/pm2"
+if [[ -x "${HOME_DIR}/.local/bin/pm2" ]]; then
+  PM2_BIN="${HOME_DIR}/.local/bin/pm2"
+elif command -v pm2 >/dev/null 2>&1; then
+  PM2_BIN="$(command -v pm2)"
+else
+  PM2_BIN="${HOME_DIR}/.nvm/versions/node/v24.13.1/bin/pm2"
+fi
 ATS_ECOSYSTEM="${HOME_DIR}/GitHub/Atius-Capital/ats/ecosystem.config.js"
 HORISTIC_ECOSYSTEM="${HOME_DIR}/GitHub/Atius-Capital/horistic/ecosystem.config.js"
 
@@ -170,13 +176,13 @@ start_system_transient() {
 
 pm2_app_online() {
   local app="$1"
-  timeout 8s "$PM2_BIN" jlist 2>/dev/null | jq -e --arg name "$app" \
+  timeout 8s "$PM2_BIN" jlist 2>/dev/null | sed -n '/^\[/,$p' | jq -e --arg name "$app" \
     '.[] | select(.name == $name and .pm2_env.status == "online")' >/dev/null 2>&1
 }
 
 pm2_app_online_or_waiting() {
   local app="$1"
-  timeout 8s "$PM2_BIN" jlist 2>/dev/null | jq -e --arg name "$app" \
+  timeout 8s "$PM2_BIN" jlist 2>/dev/null | sed -n '/^\[/,$p' | jq -e --arg name "$app" \
     '.[] | select(.name == $name and (.pm2_env.status == "online" or .pm2_env.status == "waiting restart"))' >/dev/null 2>&1
 }
 

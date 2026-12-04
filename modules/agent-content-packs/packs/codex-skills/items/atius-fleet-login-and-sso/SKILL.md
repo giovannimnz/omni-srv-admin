@@ -1,7 +1,12 @@
 ---
 name: atius-fleet-login-and-sso
-description: Diretrizes canônicas, árvore de decisão arquitetural, padrões de UI/UX para telas de login, contratos de SSO/Edge Gateway e governança de exceções (Landscape) na frota ATIUS.
+description: "[DEPRECATED — substituída por atius-keycloak-ops / atius-sso] Diretrizes canônicas, árvore de decisão arquitetural, padrões de UI/UX para telas de login, contratos de SSO/Edge Gateway e governança de exceções (Landscape) na frota ATIUS."
 ---
+
+> **DEPRECATED — substituída por `atius-keycloak-ops` e `atius-sso`**  
+> Esta skill contém diretrizes legadas/sobrepostas da fase pré-migração para o Keycloak `26.6.3` em K3s (`aln-srv`, `https://auth.atius.io`).  
+> Use exclusivamente **`atius-keycloak-ops`** (administração Keycloak, MCP `atius-keycloak`, `atius-kcadm`, OIDC/SAML, rollout K3s) e **`atius-sso`** (Modelo PM2 same-host, Edge Gateway `:8210`, BFF+JWKS, identidade `giovanni@atius.io`, E2E `browser-use`).  
+> Preservada temporariamente para auditoria; candidata a arquivamento/remoção pelo ORCH.
 
 <antigravity_adapter>
 ## Antigravity Tool Mapping (use instead of Codex tools)

@@ -845,11 +845,11 @@ EOF
 
   local launchers=()
   add_launcher_if_exists launchers pcmanfm.desktop || true
-  add_launcher_if_exists launchers chromium.desktop chromium_chromium.desktop google-chrome.desktop firefox.desktop || true
+  add_launcher_if_exists launchers google-chrome.desktop firefox.desktop || true
   add_launcher_if_exists launchers code.desktop || true
   add_launcher_if_exists launchers sublime_text.desktop || true
-  add_launcher_if_exists launchers codex-desktop.desktop || true
-  add_launcher_if_exists launchers hermes-os-dev.desktop || true
+  add_launcher_if_exists launchers antigravity-2.0.desktop || true
+  add_launcher_if_exists launchers hermes-app.desktop hermes-os-dev.desktop || true
   add_launcher_if_exists launchers lxterminal.desktop || true
   add_launcher_if_exists launchers obsidian.desktop || true
   add_launcher_if_exists launchers org.gnome.Screenshot.desktop gnome-screenshot.desktop || true
@@ -1248,6 +1248,47 @@ restart_session_components() {
   ok "Sessao LXDE recarregada"
 }
 
+sanitize_purged_apps() {
+  # Garantir remocao e ocultacao de NoMachine, TeamViewer, Chromium e Wayland
+  rm -f "${HOME}/.config/menus/applications-merged/"*'remote-access.menu'* 2>/dev/null || true
+  rm -f "${HOME}/.local/share/applications/"*NoMachine*.desktop 2>/dev/null || true
+  rm -f "${HOME}/.local/share/applications/"*teamviewer*.desktop 2>/dev/null || true
+  rm -f "${HOME}/.local/share/applications/"*chromium*.desktop 2>/dev/null || true
+  rm -f "${HOME}/.local/share/applications/"*wayland*.desktop 2>/dev/null || true
+
+  # NoDisplay para quaisquer variantes remanescentes do sistema
+  local app_desk
+  for app_desk in /usr/share/applications/*nomachine*.desktop /usr/share/applications/*NoMachine*.desktop /usr/share/applications/*teamviewer*.desktop /usr/share/applications/*chromium*.desktop /usr/share/applications/*wayland*.desktop; do
+    if [ -f "${app_desk}" ]; then
+      local base
+      base="$(basename "${app_desk}")"
+      local override="${HOME}/.local/share/applications/${base}"
+      mkdir -p "${HOME}/.local/share/applications"
+      cp -f "${app_desk}" "${override}"
+      if grep -q "^NoDisplay=" "${override}"; then
+        sed -i 's/^NoDisplay=.*/NoDisplay=true/' "${override}"
+      else
+        echo "NoDisplay=true" >> "${override}"
+      fi
+    fi
+  done
+
+  # Garantir NoDisplay no remote-viewer
+  if [ -f "/usr/share/applications/remote-viewer.desktop" ]; then
+    local rv_override="${HOME}/.local/share/applications/remote-viewer.desktop"
+    mkdir -p "${HOME}/.local/share/applications"
+    cp -f "/usr/share/applications/remote-viewer.desktop" "${rv_override}"
+    if grep -q "^NoDisplay=" "${rv_override}"; then
+      sed -i 's/^NoDisplay=.*/NoDisplay=true/' "${rv_override}"
+    else
+      echo "NoDisplay=true" >> "${rv_override}"
+    fi
+  fi
+
+  update-desktop-database "${HOME}/.local/share/applications" 2>/dev/null || true
+  ok "Aplicativos expurgados (NoMachine, TeamViewer, Chromium, Wayland) saneados e ocultados"
+}
+
 apply_all() {
   backup_current
   [ "${INSTALL_PACKAGES}" -eq 1 ] && install_packages
@@ -1258,6 +1299,7 @@ apply_all() {
   apply_openbox
   apply_pcmanfm_desktop
   apply_autostart
+  sanitize_purged_apps
   write_panel
   configure_electron_keyboard
   configure_sublime_defaults

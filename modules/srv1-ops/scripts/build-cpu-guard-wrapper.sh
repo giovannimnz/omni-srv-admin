@@ -164,6 +164,13 @@ find_real_command() {
 is_build_command() {
   local name="$1"
   shift || true
+  for arg in "$@"; do
+    case "$arg" in
+      --version|-v|-V|-dumpversion|-dumpmachine|--help|-h)
+        return 1
+        ;;
+    esac
+  done
   case "$name" in
     make|ninja)
       return 0
@@ -246,9 +253,15 @@ if [[ "${OMNI_BUILD_CPU_GUARD_ACTIVE:-0}" == "1" ]] && inside_build_cgroup; then
 fi
 
 export OMNI_BUILD_CPU_GUARD_ACTIVE=1
-if command -v python3 >/dev/null 2>&1 && [[ -d "${repo}/cli" ]]; then
+
+py_bin="/usr/bin/python3"
+if [[ ! -x "$py_bin" ]]; then
+  py_bin="$(command -v python3 2>/dev/null || true)"
+fi
+
+if [[ -n "$py_bin" ]] && [[ -d "${repo}/cli" ]] && "$py_bin" -c "import click, yaml" >/dev/null 2>&1; then
   user_systemd_env env PYTHONPATH="${repo}/cli${PYTHONPATH:+:${PYTHONPATH}}" \
-    python3 -m omni srv1-ops resources run builds -- "$real_cmd" "$@"
+    "$py_bin" -m omni srv1-ops resources run builds -- "$real_cmd" "$@"
   exit $?
 fi
 

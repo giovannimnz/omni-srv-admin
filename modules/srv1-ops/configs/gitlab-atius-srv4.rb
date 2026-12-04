@@ -45,7 +45,7 @@ gitlab_rails['omniauth_providers'] = [
       name: "openid_connect",
       scope: ["openid", "profile", "email"],
       response_type: "code",
-      issuer: "https://auth.atius.com.br/realms/atius",
+      issuer: "https://auth.atius.io/realms/atius",
       discovery: true,
       client_auth_method: "basic",
       uid_field: "preferred_username",

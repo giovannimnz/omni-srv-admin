@@ -15,7 +15,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 import click
-import yaml
+try:
+    import yaml
+except ImportError:  # pragma: no cover - fallback when invoked from minimal venv
+    yaml = None  # type: ignore[assignment]
 
 REPO = Path(os.environ.get("OMNI_SRV_ADMIN", str(Path(__file__).resolve().parents[2])))
 PACKS_ROOT = REPO / "modules" / "agent-content-packs" / "packs"
