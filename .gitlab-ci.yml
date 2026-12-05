@@ -60,10 +60,19 @@ test-playwright:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "web"'
 
 # 4. Testes de Performance (Gatling + Java 21)
-test-gatling-performance:
+gatling-performance:
   stage: performance
+  image: maven:3.9-eclipse-temurin-21
+  tags:
+    - gatling
+    - podman
+    - atius-srv-4
+  variables:
+    GATLING_PROFILE: "smoke"
+    GATLING_SIMULATION: ""
   script:
-    - echo "==> Executando simulações de carga Gatling em Java 21 OpenJDK..."
+    - echo "==> Executando simulacoes de carga Gatling em Java 21 OpenJDK..."
+    - chmod +x ./scripts/ci/run-gatling-performance.sh
     - ./scripts/ci/run-gatling-performance.sh
   artifacts:
     when: always
@@ -72,6 +81,8 @@ test-gatling-performance:
     expire_in: 14 days
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"'
+    - when: manual
+      allow_failure: true
 
 # 5. Deploy Governado DEV (gitlabdev.atius.com.br / pipelinedev.atius.com.br)
 deploy-dev:

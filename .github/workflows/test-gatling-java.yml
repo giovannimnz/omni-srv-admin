@@ -1,9 +1,24 @@
-name: Performance Tests (Gatling + Java)
+name: Performance Tests (Gatling + Java 21)
 
 on:
   schedule:
     - cron: '0 4 * * 1-5' # Roda em dias úteis às 04:00 UTC (madrugada)
   workflow_dispatch:
+    inputs:
+      profile:
+        description: 'Gatling load profile (smoke, load, stress)'
+        required: true
+        default: 'smoke'
+        type: choice
+        options:
+          - smoke
+          - load
+          - stress
+      simulation:
+        description: 'Optional simulation FQCN (leave empty to run all simulations)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -11,28 +26,33 @@ permissions:
 jobs:
   gatling-performance:
     name: Run Gatling Performance Tests (Java 21)
-    runs-on: [self-hosted, linux, atius-srv-4]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Load Secrets from HashiCorp Vault
-        shell: bash
-        run: |
-          chmod +x ./scripts/ci/*.sh
-          ./scripts/ci/vault-load-secrets.sh pipeline
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+          cache-dependency-path: 'tests/performance-gatling/pom.xml'
 
       - name: Execute Gatling Performance Benchmarks
-        shell: bash
+        env:
+          GATLING_PROFILE: ${{ inputs.profile || 'smoke' }}
+          GATLING_SIMULATION: ${{ inputs.simulation || '' }}
         run: |
+          chmod +x ./scripts/ci/run-gatling-performance.sh
           ./scripts/ci/run-gatling-performance.sh
 
       - name: Upload Gatling Report
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gatling-report
+          name: gatling-report-${{ inputs.profile || 'smoke' }}
           path: target/gatling/results/
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14
